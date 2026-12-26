@@ -1,19 +1,19 @@
 package it.unisa.omnimed.persistence;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Properties;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 public class ConnectionPoolManager {
 
-    private static final String DEFAULT_URL =
-            "jdbc:mysql://localhost:3306/omnimed_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Europe/Rome";
-    private static final String DEFAULT_USER = "root";
-    private static final String DEFAULT_PASSWORD = "Trimon0405.,";
-    private static final int POOL_SIZE = 10;
+    private static final String PROPERTIES_FILE = "db.properties";
+    private static final int DEFAULT_POOL_SIZE = 10;
 
     private static ConnectionPoolManager instance;
     private final BlockingQueue<Connection> pool;
@@ -38,9 +38,34 @@ public class ConnectionPoolManager {
 
     public static synchronized ConnectionPoolManager getInstance() {
         if (instance == null) {
-            instance = new ConnectionPoolManager(DEFAULT_URL, DEFAULT_USER, DEFAULT_PASSWORD, POOL_SIZE);
+            Properties props = loadProperties();
+            String url = props.getProperty("db.url");
+            String user = props.getProperty("db.user");
+            String password = props.getProperty("db.password");
+            int poolSize = Integer.parseInt(props.getProperty("db.poolSize", String.valueOf(DEFAULT_POOL_SIZE)));
+
+            if (url == null || url.isBlank() || user == null || user.isBlank() || password == null) {
+                throw new ExceptionInInitializerError(
+                        "Configurazione incompleta in db.properties: verificare db.url, db.user e db.password.");
+            }
+            instance = new ConnectionPoolManager(url.trim(), user.trim(), password, poolSize);
         }
         return instance;
+    }
+
+    private static Properties loadProperties() {
+        Properties props = new Properties();
+        try (InputStream in = ConnectionPoolManager.class.getClassLoader().getResourceAsStream(PROPERTIES_FILE)) {
+            if (in == null) {
+                throw new ExceptionInInitializerError(
+                        "File db.properties non trovato nel classpath. "
+                        + "Copia db.properties.example in db.properties e imposta le tue credenziali MySQL.");
+            }
+            props.load(in);
+            return props;
+        } catch (IOException e) {
+            throw new ExceptionInInitializerError("Impossibile leggere db.properties: " + e.getMessage());
+        }
     }
 
     private Connection createNewConnection() throws SQLException {
@@ -86,5 +111,4 @@ public class ConnectionPoolManager {
             }
         }
     }
-
 }
